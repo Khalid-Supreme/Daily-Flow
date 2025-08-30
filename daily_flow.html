@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Daily Routine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: A dashboard-style single-page application is chosen for its clarity and ease of use. The main view is a four-column layout representing the different sessions of the day (Morning, Afternoon, Evening, Night). This structure allows for a quick overview of the entire day. Interactivity is centered around clicking on a time slot to add or edit an activity, which will be handled by a modal window to keep the main interface clean. A donut chart on the side will provide a visual summary of how time is allocated, updating in real-time as activities are added or categorized. This design prioritizes at-a-glance understanding and simple, intuitive user interaction. -->
+    <!-- Visualization & Content Choices: The primary content is the timetable. Goal: Organize daily tasks. Method: A structured list for each session. Interaction: Clicking a time slot opens a modal to input/edit an activity. Justification: This is more intuitive and less cluttered than inline editing. A secondary visualization is a donut chart. Goal: Compare time allocation. Method: Chart.js donut chart. Interaction: The chart updates automatically when activities with categories are added. Justification: This provides a quick, visual summary of the user's productivity and time management. No SVG or Mermaid is used, adhering to the requirements. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            --secondary-gradient: linear-gradient(135deg, #059669 0%, #047857 100%);
+            --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%);
+            --glass-bg: rgba(255, 255, 255, 0.25);
+            --glass-border: rgba(255, 255, 255, 0.18);
+            --text-primary: #1a202c;
+            --text-secondary: #4a5568;
+            --text-accent: #2d3748;
+            --surface: rgba(255, 255, 255, 0.95);
+            --surface-elevated: rgba(255, 255, 255, 0.98);
+            --shadow-soft: 0 8px 32px rgba(31, 38, 135, 0.37);
+            --shadow-medium: 0 15px 35px rgba(31, 38, 135, 0.1);
+            --shadow-strong: 0 20px 40px rgba(31, 38, 135, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif;
+            background: var(--bg-gradient);
+            background-size: 400% 400%;
+            animation: gradientShift 20s ease infinite;
+            color: var(--text-primary);
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+
+        @keyframes gradientShift {
+            0% {
+                background-position: 0% 50%;
+            }
+
+            50% {
+                background-position: 100% 50%;
+            }
+
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        .backdrop-blur {
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+
+        .session-card {
+            background: var(--surface);
+            border-radius: 20px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-soft);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+            position: relative;
+            width: 100%;
+        }
+
+        .session-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+            pointer-events: none;
+        }
+
+        .session-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: var(--shadow-strong);
+            background: var(--surface-elevated);
+        }
+
+        .session-header {
+            background: var(--primary-gradient);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .session-header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transform: rotate(45deg);
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% {
+                transform: translateX(-100%) translateY(-100%) rotate(45deg);
+            }
+
+            100% {
+                transform: translateX(100%) translateY(100%) rotate(45deg);
+            }
+        }
+
+        .session-title {
+            font-size: clamp(1.25rem, 2.5vw, 1.5rem);
+            font-weight: 700;
+            margin: 0 0 8px 0;
+            letter-spacing: -0.025em;
+        }
+
+        .session-time {
+            font-size: clamp(0.75rem, 1.5vw, 0.875rem);
+            opacity: 0.9;
+            font-weight: 500;
+            margin: 0;
+        }
+
+        .time-slot {
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 12px;
+            margin: 6px 8px;
+            padding: 12px 16px;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            background: rgba(255, 255, 255, 0.6);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .time-slot::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+            transition: left 0.5s;
+        }
+
+        .time-slot:hover::before {
+            left: 100%;
+        }
+
+        .time-slot:hover {
+            background: rgba(255, 255, 255, 0.9);
+            transform: translateX(4px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            border-color: rgba(37, 99, 235, 0.3);
+        }
+
+        .time-slot.has-activity {
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.1), rgba(29, 78, 216, 0.1));
+            border-color: rgba(37, 99, 235, 0.2);
+        }
+
+        .time-slot.has-activity:hover {
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.2), rgba(29, 78, 216, 0.2));
+        }
+
+        .chart-container {
+            background: var(--surface);
+            border-radius: 20px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-soft);
+            padding: 24px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            width: 100%;
+        }
+
+        .chart-container:hover {
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-medium);
+        }
+
+        .chart-title {
+            font-size: clamp(1.25rem, 3vw, 1.5rem);
+            font-weight: 700;
+            margin-bottom: 8px;
+            background: var(--primary-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .chart-description {
+            color: var(--text-secondary);
+            font-size: clamp(0.75rem, 2vw, 0.875rem);
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+
+        .app-header {
+            text-align: center;
+            margin-bottom: 32px;
+            padding: 24px 16px;
+        }
+
+        .app-title {
+            font-size: clamp(2rem, 8vw, 3.5rem);
+            font-weight: 800;
+            background: linear-gradient(135deg, #1a202c 0%, #2d3748 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin: 0 0 16px 0;
+            letter-spacing: -0.05em;
+            text-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .app-subtitle {
+            font-size: clamp(1rem, 3vw, 1.25rem);
+            color: var(--text-accent);
+            font-weight: 600;
+            margin: 0;
+            opacity: 0.9;
+        }
+
+        .modal-overlay {
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            background: rgba(0, 0, 0, 0.4);
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        .modal-content {
+            background: var(--surface-elevated);
+            border-radius: 20px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-strong);
+            padding: 24px;
+            animation: modalSlideIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            max-width: 480px;
+            width: 90%;
+            margin: 0 16px;
+        }
+
+        @keyframes modalSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(50px) scale(0.95);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .modal-title {
+            font-size: clamp(1.25rem, 4vw, 1.75rem);
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: var(--text-primary);
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: clamp(0.75rem, 2vw, 0.875rem);
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid rgba(0, 0, 0, 0.1);
+            border-radius: 12px;
+            font-size: clamp(0.875rem, 2.5vw, 1rem);
+            transition: all 0.3s ease;
+            background: rgba(255, 255, 255, 0.8);
+            color: var(--text-primary);
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #2563eb;
+            background: white;
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .button-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: flex-end;
+            margin-top: 24px;
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border-radius: 12px;
+            border: none;
+            font-size: clamp(0.75rem, 2vw, 0.875rem);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            flex: 1;
+            min-width: 80px;
+        }
+
+        .btn-primary {
+            background: var(--primary-gradient);
+            color: white;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(37, 99, 235, 0.6);
+        }
+
+        .btn-secondary {
+            background: rgba(0, 0, 0, 0.05);
+            color: var(--text-secondary);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .btn-danger {
+            background: var(--secondary-gradient);
+            color: white;
+            box-shadow: 0 4px 15px rgba(220, 38, 127, 0.4);
+        }
+
+        .btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(220, 38, 127, 0.6);
+        }
+
+        .main-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 8px;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        .timetable-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+
+        .chart-sidebar {
+            order: 2;
+        }
+
+        .floating-elements {
+            position: fixed;
+            top: 8px;
+            right: 8px;
+            z-index: 100;
+        }
+
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.1);
+            }
+        }
+
+        /* Mobile-first responsive design */
+        .app-header {
+            text-align: center;
+            margin-bottom: 16px;
+            padding: 16px 8px;
+        }
+
+        .session-header {
+            background: var(--primary-gradient);
+            color: white;
+            padding: 16px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .time-slot {
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 8px;
+            margin: 4px 8px;
+            padding: 10px 12px;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            background: rgba(255, 255, 255, 0.6);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chart-container {
+            background: var(--surface);
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-soft);
+            padding: 16px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            width: 100%;
+        }
+
+        .modal-content {
+            background: var(--surface-elevated);
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-strong);
+            padding: 20px;
+            animation: modalSlideIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            max-width: 480px;
+            width: 95%;
+            margin: 0 8px;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 20px;
+        }
+
+        .btn {
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: none;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            width: 100%;
+        }
+
+        /* Responsive Design */
+        @media (min-width: 480px) {
+            .main-container {
+                padding: 0 12px;
+            }
+
+            .grid-container {
+                gap: 20px;
+            }
+
+            .timetable-grid {
+                gap: 16px;
+            }
+
+            .app-header {
+                margin-bottom: 24px;
+                padding: 20px 12px;
+            }
+
+            .session-header {
+                padding: 20px;
+            }
+
+            .time-slot {
+                margin: 6px 12px;
+                padding: 12px 16px;
+                border-radius: 10px;
+            }
+
+            .chart-container {
+                padding: 20px;
+                border-radius: 18px;
+            }
+
+            .modal-content {
+                padding: 24px;
+                width: 90%;
+                margin: 0 12px;
+                border-radius: 18px;
+            }
+
+            .button-group {
+                flex-direction: row;
+                gap: 10px;
+            }
+
+            .btn {
+                width: auto;
+                flex: 1;
+                min-width: 80px;
+                border-radius: 10px;
+            }
+        }
+
+        @media (min-width: 640px) {
+            .main-container {
+                padding: 0 16px;
+            }
+
+            .app-header {
+                padding: 24px 16px;
+                margin-bottom: 32px;
+            }
+
+            .timetable-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 20px;
+            }
+
+            .session-header {
+                padding: 24px;
+            }
+
+            .time-slot {
+                margin: 8px 12px;
+                padding: 14px 18px;
+                border-radius: 12px;
+            }
+
+            .chart-container {
+                padding: 24px;
+                border-radius: 20px;
+            }
+
+            .modal-content {
+                padding: 28px;
+                border-radius: 20px;
+            }
+
+            .button-group {
+                flex-wrap: nowrap;
+                gap: 12px;
+            }
+
+            .btn {
+                flex: none;
+                min-width: 100px;
+                padding: 14px 24px;
+                border-radius: 12px;
+            }
+
+            .floating-elements {
+                top: 12px;
+                right: 12px;
+            }
+
+            .status-indicator {
+                width: 10px;
+                height: 10px;
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .main-container {
+                padding: 0 24px;
+            }
+
+            .grid-container {
+                grid-template-columns: 2fr 1fr;
+                gap: 32px;
+            }
+
+            .chart-sidebar {
+                order: 0;
+            }
+
+            .app-header {
+                margin-bottom: 48px;
+            }
+
+            .timetable-grid {
+                gap: 24px;
+            }
+
+            .chart-container {
+                padding: 32px;
+            }
+
+            .modal-content {
+                padding: 32px;
+            }
+
+            .floating-elements {
+                top: 20px;
+                right: 20px;
+            }
+
+            .status-indicator {
+                width: 12px;
+                height: 12px;
+            }
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--primary-gradient);
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+        }
+
+        /* Text sizing improvements */
+        .time-slot span {
+            font-size: clamp(0.75rem, 2vw, 0.875rem);
+        }
+
+        .time-slot .text-xs {
+            font-size: clamp(0.625rem, 1.5vw, 0.75rem);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="floating-elements">
+        <div class="status-indicator"></div>
+    </div>
+
+    <div class="main-container">
+        <header class="app-header">
+            <h1 class="app-title">Daily Flow</h1>
+            <p class="app-subtitle">Your sophisticated daily routine companion</p>
+        </header>
+
+        <div class="grid-container">
+            <main class="timetable-grid" id="timetable-grid">
+                <!-- Timetable will be injected here by JavaScript -->
+            </main>
+
+            <aside class="chart-sidebar">
+                <div class="chart-container backdrop-blur">
+                    <h3 class="chart-title">Time Insights</h3>
+                    <p class="chart-description">Visualize your productivity patterns and time allocation across
+                        different activities. Add categorized tasks to unlock detailed analytics.</p>
+                    <div class="relative mx-auto w-full max-w-sm h-64 md:h-80">
+                        <canvas id="activityChart"></canvas>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Modal for adding/editing activity -->
+    <div id="activity-modal" class="fixed inset-0 modal-overlay flex items-center justify-center hidden">
+        <div class="modal-content backdrop-blur">
+            <h2 class="modal-title" id="modal-title">Add Activity</h2>
+            <div class="form-group">
+                <label for="activity-input" class="form-label">Activity Name</label>
+                <input type="text" id="activity-input" class="form-input" placeholder="Enter your activity...">
+            </div>
+            <div class="form-group">
+                <label for="category-input" class="form-label">Category</label>
+                <input type="text" id="category-input" class="form-input" placeholder="Work, Leisure, Exercise, etc.">
+            </div>
+            <div class="button-group">
+                <button id="cancel-button" class="btn btn-secondary">Cancel</button>
+                <button id="delete-button" class="btn btn-danger hidden">Delete</button>
+                <button id="save-button" class="btn btn-primary">Save Activity</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const timetableGrid = document.getElementById('timetable-grid');
+            const modal = document.getElementById('activity-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const activityInput = document.getElementById('activity-input');
+            const categoryInput = document.getElementById('category-input');
+            const cancelButton = document.getElementById('cancel-button');
+            const saveButton = document.getElementById('save-button');
+            const deleteButton = document.getElementById('delete-button');
+
+            let currentSlot = null;
+
+            const sessions = {
+                'Morning': { start: 4, end: 13, title: 'Morning Session', time: '4:00 AM - 1:00 PM' },
+                'Afternoon': { start: 13, end: 16, title: 'Afternoon Session', time: '1:00 PM - 4:00 PM' },
+                'Evening': { start: 16, end: 19, title: 'Evening Session', time: '4:00 PM - 7:00 PM' },
+                'Night': { start: 19, end: 22, title: 'Night Session', time: '7:00 PM - 10:00 PM' }
+            };
+
+            let activities = JSON.parse(localStorage.getItem('dailyRoutineActivities')) || {};
+
+            function saveActivities() {
+                localStorage.setItem('dailyRoutineActivities', JSON.stringify(activities));
+            }
+
+            function formatTime(hour) {
+                const ampm = hour >= 12 ? 'PM' : 'AM';
+                const h = hour % 12 || 12;
+                return `${h}:00 ${ampm}`;
+            }
+
+            function renderTimetable() {
+                timetableGrid.innerHTML = '';
+                Object.values(sessions).forEach(session => {
+                    const sessionDiv = document.createElement('div');
+                    sessionDiv.className = 'session-card backdrop-blur';
+
+                    let timeSlotsHTML = '';
+                    for (let i = session.start; i < session.end; i++) {
+                        const timeString = `${formatTime(i)} - ${formatTime(i + 1)}`;
+                        const activity = activities[i] || { text: '', category: '' };
+                        const hasActivity = activity.text ? 'has-activity' : '';
+
+                        timeSlotsHTML += `
+                            <div class="time-slot ${hasActivity}" data-hour="${i}">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-sm font-medium text-gray-600">${timeString}</span>
+                                    <span class="text-sm font-semibold text-right ${activity.text ? 'text-indigo-700' : 'text-gray-400'}">${activity.text || 'Free time'}</span>
+                                </div>
+                                ${activity.category ? `<div class="text-xs text-gray-500 mt-1 text-right">${activity.category}</div>` : ''}
+                            </div>
+                        `;
+                    }
+
+                    sessionDiv.innerHTML = `
+                        <div class="session-header">
+                            <h2 class="session-title">${session.title}</h2>
+                            <p class="session-time">${session.time}</p>
+                        </div>
+                        <div class="p-2 sm:p-4 md:p-6">
+                            ${timeSlotsHTML}
+                        </div>
+                    `;
+                    timetableGrid.appendChild(sessionDiv);
+                });
+                addSlotListeners();
+                updateChart();
+            }
+
+            function addSlotListeners() {
+                document.querySelectorAll('.time-slot').forEach(slot => {
+                    slot.addEventListener('click', () => {
+                        currentSlot = slot.dataset.hour;
+                        const activity = activities[currentSlot] || { text: '', category: '' };
+                        modalTitle.textContent = `Activity at ${formatTime(currentSlot)}`;
+                        activityInput.value = activity.text;
+                        categoryInput.value = activity.category;
+                        deleteButton.classList.toggle('hidden', !activity.text);
+                        modal.classList.remove('hidden');
+                    });
+                });
+            }
+
+            function closeModal() {
+                modal.classList.add('hidden');
+                currentSlot = null;
+            }
+
+            function setReminder(activityText, hour) {
+                // Robust Android intent launcher with WebView bridge + anchor fallback
+                const isAndroid = /Android/i.test(navigator.userAgent);
+                const now = new Date();
+                const startTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, 0, 0);
+                const reminderTime = startTime.getTime();
+                const title = activityText.trim();
+                const description = 'Task from Daily Routine App';
+
+                const enc = encodeURIComponent;
+
+                // Helper: attempt to open an intent URL. Falls back through a list if it fails.
+                function openByIntent(intentUrl, fallbacks = []) {
+                    // 1) If native bridge exists (in your Android WebView wrapper), use it.
+                    if (window.AndroidBridge && typeof window.AndroidBridge.openIntent === 'function') {
+                        try {
+                            window.AndroidBridge.openIntent(intentUrl);
+                            return true;
+                        } catch (e) {
+                            // continue to fallback
+                        }
+                    }
+
+                    // 2) Use a real anchor click (more reliable than window.location in WebView/Chrome)
+                    const a = document.createElement('a');
+                    a.href = intentUrl;
+                    a.style.display = 'none';
+                    document.body.appendChild(a);
+
+                    let navigated = false;
+                    const onVis = () => {
+                        navigated = true; // page lost focus (likely app switch)
+                        document.removeEventListener('visibilitychange', onVis);
+                    };
+                    document.addEventListener('visibilitychange', onVis, { once: true });
+
+                    a.click();
+                    document.body.removeChild(a);
+
+                    // 3) If nothing happened, try fallbacks (Play Store -> Calendar)
+                    setTimeout(() => {
+                        if (!navigated && fallbacks.length) {
+                            const [next, ...rest] = fallbacks;
+                            openByIntent(next, rest);
+                        }
+                    }, 1200);
+
+                    return false;
+                }
+
+                if (!isAndroid) {
+                    alert('Reminders can be launched only on Android devices.');
+                    return;
+                }
+
+                if (!title) return;
+
+                if (confirm(`Do you want to set a reminder for "${title}" in your Samsung Reminder app?`)) {
+                    // Primary: try Samsung Reminder via intent:// with explicit package
+                    // Note: Samsung Reminder does not officially document a public URI schema.
+                    // We include reasonable extras and a Play Store fallback. If it fails, we fall back to Calendar.
+                    const samsungIntent = `intent://add?title=${enc(title)}&time=${reminderTime}&description=${enc(description)}#Intent;scheme=reminder;package=com.samsung.android.app.reminder;S.browser_fallback_url=${enc('market://details?id=com.samsung.android.app.reminder')};end`;
+
+                    // Fallback 1: Go to Play Store if Reminder isn’t installed
+                    const playStore = 'market://details?id=com.samsung.android.app.reminder';
+
+                    // Fallback 2: Insert into Calendar (1-hour slot)
+                    const calendarIntent = `intent://#Intent;action=android.intent.action.INSERT;type=vnd.android.cursor.item/event;S.title=${enc(title)};S.description=${enc(description)};l.beginTime=${reminderTime};l.endTime=${reminderTime + 3600000};end`;
+
+                    openByIntent(samsungIntent, [playStore, calendarIntent]);
+                }
+            }
+
+            saveButton.addEventListener('click', () => {
+                if (currentSlot) {
+                    const newText = activityInput.value.trim();
+                    const oldActivity = activities[currentSlot];
+
+                    if (newText) {
+                        activities[currentSlot] = {
+                            text: newText,
+                            category: categoryInput.value.trim()
+                        };
+
+                        // Trigger reminder if it's a new task or the text has changed.
+                        if (!oldActivity || oldActivity.text !== newText) {
+                            // Ask to set a reminder for the new/updated task.
+                            setReminder(newText, parseInt(currentSlot));
+                        }
+                    } else if (oldActivity) {
+                        // If input is cleared, delete the activity
+                        delete activities[currentSlot];
+                    }
+
+                    saveActivities();
+                    renderTimetable();
+                    closeModal();
+                }
+            });
+
+            deleteButton.addEventListener('click', () => {
+                if (currentSlot) {
+                    delete activities[currentSlot];
+                    saveActivities();
+                    renderTimetable();
+                    closeModal();
+                }
+            });
+
+            cancelButton.addEventListener('click', closeModal);
+
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    closeModal();
+                }
+            });
+
+            const ctx = document.getElementById('activityChart').getContext('2d');
+            const activityChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Hours',
+                        data: [],
+                        backgroundColor: [
+                            '#4f46e5', '#ec4899', '#22c55e', '#f97316', '#3b82f6', '#8b5cf6', '#f59e0b', '#10b981'
+                        ],
+                        borderColor: '#fff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    let label = context.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed !== null) {
+                                        label += context.parsed + ' hour(s)';
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            function updateChart() {
+                const categoryHours = {};
+                Object.values(activities).forEach(activity => {
+                    if (activity.category) {
+                        categoryHours[activity.category] = (categoryHours[activity.category] || 0) + 1;
+                    }
+                });
+
+                const labels = Object.keys(categoryHours);
+                const data = Object.values(categoryHours);
+
+                if (labels.length === 0) {
+                    activityChart.data.labels = ['Unscheduled'];
+                    activityChart.data.datasets[0].data = [24 - Object.keys(activities).length];
+                    activityChart.data.datasets[0].backgroundColor = ['#e5e7eb'];
+                } else {
+                    activityChart.data.labels = labels;
+                    activityChart.data.datasets[0].data = data;
+                    activityChart.data.datasets[0].backgroundColor = [
+                        '#4f46e5', '#ec4899', '#22c55e', '#f97316', '#3b82f6', '#8b5cf6', '#f59e0b', '#10b981'
+                    ].slice(0, labels.length);
+                }
+                activityChart.update();
+            }
+
+            renderTimetable();
+        });
+    </script>
+</body>
+
+</html>
